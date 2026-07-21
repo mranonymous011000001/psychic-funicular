@@ -1,0 +1,40 @@
+name: Remote Runner (ngrok HTTP)
+
+on:
+  workflow_dispatch:
+    inputs:
+      keep_alive:
+        description: 'Minutes to stay alive (max 360)'
+        required: false
+        default: '60'
+
+jobs:
+  runner:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Launch HacxGPT Runner
+        env:
+          NGROK_AUTHTOKEN: '3GoMs1CMDEWzLBBN9SgfA5DqZg4_2z5DyuaHKjUkPAu5HLAWk'
+          REMOTE_API_KEY: 'hacx_remote_2024'
+        run: |
+          MINS=${{ github.event.inputs.keep_alive }}
+          cd hacxgpt-runner
+          bash start.sh &
+          RUNNER_PID=$!
+          echo "Runner PID: $RUNNER_PID"
+          # Keep alive for specified duration
+          for i in $(seq 1 $((MINS * 6))); do
+            [ -f /tmp/done ] && { echo "Done."; exit 0; }
+            if ! kill -0 $RUNNER_PID 2>/dev/null; then
+              echo "Runner process died. Check logs."
+              cat /tmp/supervisor.log 2>/dev/null
+              cat /tmp/runner.log 2>/dev/null
+              exit 1
+            fi
+            sleep 10
+          done
+          echo "Time's up."
